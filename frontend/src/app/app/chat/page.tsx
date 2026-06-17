@@ -28,6 +28,7 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const defaultLayoutPluginInstance = defaultLayoutPlugin();
@@ -57,12 +58,18 @@ export default function ChatPage() {
       const res = await chatAPI.listSessions(docId);
       if (res.data && res.data.length > 0) {
         // Load the most recent session
-        const sessionId = res.data[0].id;
-        const sessionRes = await chatAPI.getSession(sessionId);
+        const sessId = res.data[0].id;
+        setSessionId(sessId);
+        const sessionRes = await chatAPI.getSession(sessId);
         setMessages(sessionRes.data.messages || []);
+      } else {
+        setSessionId(null);
+        setMessages([]);
       }
     } catch (err) {
       console.error("Failed to load chat history:", err);
+      setSessionId(null);
+      setMessages([]);
     }
   };
 
@@ -80,7 +87,10 @@ export default function ChatPage() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ message: userMessage })
+        body: JSON.stringify({ 
+          message: userMessage,
+          session_id: sessionId || undefined
+        })
       });
 
       if (!response.ok) {
@@ -128,6 +138,10 @@ export default function ChatPage() {
                 }
                 return newMsgs;
               });
+            } else if (data.type === 'done') {
+              if (data.session_id) {
+                setSessionId(data.session_id);
+              }
             } else if (data.type === 'error') {
               setError(data.content);
               setMessages(prev => {
@@ -270,7 +284,7 @@ export default function ChatPage() {
             <div className="h-full flex flex-col items-center justify-center text-center opacity-60">
               <Bot className="w-12 h-12 mb-4 text-primary" />
               <h3 className="text-lg font-medium mb-2">DocuChat AI is ready</h3>
-              <p className="text-sm max-w-sm">Ask any question about this document. I'll read through it and provide cited answers.</p>
+              <p className="text-sm max-w-sm">Ask any question about this document. I&apos;ll read through it and provide cited answers.</p>
             </div>
           ) : (
             messages.map((msg, idx) => (
