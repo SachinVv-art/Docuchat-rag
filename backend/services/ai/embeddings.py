@@ -7,20 +7,25 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
+import threading
+
 # Singleton instance
 _model = None
+_model_lock = threading.Lock()
 
 
 def get_embedding_model():
     """Get or initialize the sentence-transformers model (singleton)."""
     global _model
     if _model is None:
-        from sentence_transformers import SentenceTransformer
-        from django.conf import settings
-        model_name = settings.DOCUCHAT['EMBEDDING_MODEL']
-        logger.info(f'Loading embedding model: {model_name}')
-        _model = SentenceTransformer(model_name)
-        logger.info('Embedding model loaded successfully')
+        with _model_lock:
+            if _model is None:
+                from sentence_transformers import SentenceTransformer
+                from django.conf import settings
+                model_name = settings.DOCUCHAT['EMBEDDING_MODEL']
+                logger.info(f'Loading embedding model: {model_name}')
+                _model = SentenceTransformer(model_name)
+                logger.info('Embedding model loaded successfully')
     return _model
 
 

@@ -31,8 +31,17 @@ async function downloadFile(
   });
 
   if (!response.ok) {
-    const err = await response.json();
-    throw new Error(err.error || 'Operation failed');
+    // Safely parse error — backend may return HTML (404/500) instead of JSON
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const err = await response.json();
+      throw new Error(err.error || err.detail || `Request failed (${response.status})`);
+    } else {
+      const text = await response.text();
+      // Extract meaningful message from HTML if possible
+      const match = text.match(/<title>(.*?)<\/title>/i);
+      throw new Error(match ? match[1] : `Request failed (${response.status})`);
+    }
   }
 
   const blob = await response.blob();
@@ -182,16 +191,20 @@ export default function ToolsPage() {
           )}
           <ActionButton
             loading={loading['merge']}
-            onClick={() => run('merge', () =>
-              downloadFile(
-                `${API}/api/tools/merge/`,
-                'POST',
-                {
-                  document_ids: mergeIds
-                },
-                'merged.pdf'
-              )
-            )}
+            onClick={() => {
+              if (mergeIds.length < 2) {
+                setErr('merge', 'Please select at least 2 documents to merge.');
+                return;
+              }
+              run('merge', () =>
+                downloadFile(
+                  `${API}/api/tools/merge/`,
+                  'POST',
+                  { document_ids: mergeIds },
+                  'merged.pdf'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -207,14 +220,17 @@ export default function ToolsPage() {
           )}
           <ActionButton
             loading={loading['split']}
-            onClick={() => run('split', () =>
-              downloadFile(
-                `${API}/api/tools/${splitId}/split/`,
-                'POST',
-                {},
-                'split_pages.zip'
-              )
-            )}
+            onClick={() => {
+              if (!splitId) { setErr('split', 'Please select a document.'); return; }
+              run('split', () =>
+                downloadFile(
+                  `${API}/api/tools/${splitId}/split/`,
+                  'POST',
+                  {},
+                  'split_pages.zip'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -240,14 +256,17 @@ export default function ToolsPage() {
           )}
           <ActionButton
             loading={loading['compress']}
-            onClick={() => run('compress', () =>
-              downloadFile(
-                `${API}/api/tools/${compressId}/compress/`,
-                'POST',
-                { level: compressLevel },
-                'compressed.pdf'
-              )
-            )}
+            onClick={() => {
+              if (!compressId) { setErr('compress', 'Please select a document.'); return; }
+              run('compress', () =>
+                downloadFile(
+                  `${API}/api/tools/${compressId}/compress/`,
+                  'POST',
+                  { level: compressLevel },
+                  'compressed.pdf'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -273,14 +292,17 @@ export default function ToolsPage() {
           )}
           <ActionButton
             loading={loading['rotate']}
-            onClick={() => run('rotate', () =>
-              downloadFile(
-                `${API}/api/tools/${rotateId}/rotate/`,
-                'POST',
-                { degrees: parseInt(rotateDeg) },
-                'rotated.pdf'
-              )
-            )}
+            onClick={() => {
+              if (!rotateId) { setErr('rotate', 'Please select a document.'); return; }
+              run('rotate', () =>
+                downloadFile(
+                  `${API}/api/tools/${rotateId}/rotate/`,
+                  'POST',
+                  { degrees: parseInt(rotateDeg) },
+                  'rotated.pdf'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -303,14 +325,17 @@ export default function ToolsPage() {
           )}
           <ActionButton
             loading={loading['watermark']}
-            onClick={() => run('watermark', () =>
-              downloadFile(
-                `${API}/api/tools/${watermarkId}/watermark/`,
-                'POST',
-                { text: watermarkText },
-                'watermarked.pdf'
-              )
-            )}
+            onClick={() => {
+              if (!watermarkId) { setErr('watermark', 'Please select a document.'); return; }
+              run('watermark', () =>
+                downloadFile(
+                  `${API}/api/tools/${watermarkId}/watermark/`,
+                  'POST',
+                  { text: watermarkText },
+                  'watermarked.pdf'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -334,14 +359,18 @@ export default function ToolsPage() {
           )}
           <ActionButton
             loading={loading['encrypt']}
-            onClick={() => run('encrypt', () =>
-              downloadFile(
-                `${API}/api/tools/${encryptId}/encrypt/`,
-                'POST',
-                { password: encryptPass },
-                'encrypted.pdf'
-              )
-            )}
+            onClick={() => {
+              if (!encryptId) { setErr('encrypt', 'Please select a document.'); return; }
+              if (!encryptPass) { setErr('encrypt', 'Please enter a password.'); return; }
+              run('encrypt', () =>
+                downloadFile(
+                  `${API}/api/tools/${encryptId}/encrypt/`,
+                  'POST',
+                  { password: encryptPass },
+                  'encrypted.pdf'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -365,14 +394,18 @@ export default function ToolsPage() {
           )}
           <ActionButton
             loading={loading['decrypt']}
-            onClick={() => run('decrypt', () =>
-              downloadFile(
-                `${API}/api/tools/${decryptId}/decrypt/`,
-                'POST',
-                { password: decryptPass },
-                'decrypted.pdf'
-              )
-            )}
+            onClick={() => {
+              if (!decryptId) { setErr('decrypt', 'Please select a document.'); return; }
+              if (!decryptPass) { setErr('decrypt', 'Please enter the password.'); return; }
+              run('decrypt', () =>
+                downloadFile(
+                  `${API}/api/tools/${decryptId}/decrypt/`,
+                  'POST',
+                  { password: decryptPass },
+                  'decrypted.pdf'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -395,18 +428,18 @@ export default function ToolsPage() {
           )}
           <ActionButton
             loading={loading['redact']}
-            onClick={() => run('redact', () =>
-              downloadFile(
-                `${API}/api/tools/${redactId}/redact/`,
-                'POST',
-                {
-                  terms: redactTerms
-                    .split(',')
-                    .map(t => t.trim())
-                },
-                'redacted.pdf'
-              )
-            )}
+            onClick={() => {
+              if (!redactId) { setErr('redact', 'Please select a document.'); return; }
+              if (!redactTerms.trim()) { setErr('redact', 'Please enter terms to redact.'); return; }
+              run('redact', () =>
+                downloadFile(
+                  `${API}/api/tools/${redactId}/redact/`,
+                  'POST',
+                  { terms: redactTerms.split(',').map(t => t.trim()) },
+                  'redacted.pdf'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -429,14 +462,18 @@ export default function ToolsPage() {
           )}
           <ActionButton
             loading={loading['addtext']}
-            onClick={() => run('addtext', () =>
-              downloadFile(
-                `${API}/api/tools/${addTextId}/add-text/`,
-                'POST',
-                { text: addText, page: 1, x: 100, y: 100 },
-                'edited.pdf'
-              )
-            )}
+            onClick={() => {
+              if (!addTextId) { setErr('addtext', 'Please select a document.'); return; }
+              if (!addText.trim()) { setErr('addtext', 'Please enter text to add.'); return; }
+              run('addtext', () =>
+                downloadFile(
+                  `${API}/api/tools/${addTextId}/add-text/`,
+                  'POST',
+                  { text: addText, page: 1, x: 100, y: 100 },
+                  'edited.pdf'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -455,14 +492,17 @@ export default function ToolsPage() {
           <ActionButton
             loading={loading['extracttext']}
             label="Extract & Download"
-            onClick={() => run('extracttext', () =>
-              downloadFile(
-                `${API}/api/tools/${extractTextId}/extract-text/`,
-                'POST',
-                { download: true },
-                'extracted_text.txt'
-              )
-            )}
+            onClick={() => {
+              if (!extractTextId) { setErr('extracttext', 'Please select a document.'); return; }
+              run('extracttext', () =>
+                downloadFile(
+                  `${API}/api/tools/${extractTextId}/extract-text/`,
+                  'POST',
+                  { download: true },
+                  'extracted_text.txt'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -481,14 +521,17 @@ export default function ToolsPage() {
           <ActionButton
             loading={loading['extractimg']}
             label="Extract & Download"
-            onClick={() => run('extractimg', () =>
-              downloadFile(
-                `${API}/api/tools/${extractImgId}/extract-images/`,
-                'POST',
-                {},
-                'images.zip'
-              )
-            )}
+            onClick={() => {
+              if (!extractImgId) { setErr('extractimg', 'Please select a document.'); return; }
+              run('extractimg', () =>
+                downloadFile(
+                  `${API}/api/tools/${extractImgId}/extract-images/`,
+                  'POST',
+                  {},
+                  'images.zip'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -505,14 +548,17 @@ export default function ToolsPage() {
           <ActionButton
             loading={loading['ocr']}
             label="Run OCR & Download"
-            onClick={() => run('ocr', () =>
-              downloadFile(
-                `${API}/api/tools/${ocrId}/ocr/`,
-                'POST',
-                { language: 'eng' },
-                'ocr_document.pdf'
-              )
-            )}
+            onClick={() => {
+              if (!ocrId) { setErr('ocr', 'Please select a document.'); return; }
+              run('ocr', () =>
+                downloadFile(
+                  `${API}/api/tools/${ocrId}/ocr/`,
+                  'POST',
+                  { language: 'eng' },
+                  'ocr_document.pdf'
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -542,20 +588,23 @@ export default function ToolsPage() {
           <ActionButton
             loading={loading['convert']}
             label="Convert & Download"
-            onClick={() => run('convert', () =>
-              downloadFile(
-                `${API}/api/tools/${convertId}/convert/`,
-                'POST',
-                { format: convertFmt },
-                `converted.${
-                  convertFmt === 'word' ? 'docx' :
-                  convertFmt === 'excel' ? 'xlsx' :
-                  convertFmt === 'ppt' ? 'pptx' :
-                  convertFmt === 'images' ? 'zip' :
-                  convertFmt === 'markdown' ? 'md' : 'txt'
-                }`
-              )
-            )}
+            onClick={() => {
+              if (!convertId) { setErr('convert', 'Please select a document first.'); return; }
+              run('convert', () =>
+                downloadFile(
+                  `${API}/api/tools/${convertId}/convert/`,
+                  'POST',
+                  { format: convertFmt },
+                  `converted.${
+                    convertFmt === 'word' ? 'docx' :
+                    convertFmt === 'excel' ? 'xlsx' :
+                    convertFmt === 'ppt' ? 'pptx' :
+                    convertFmt === 'images' ? 'zip' :
+                    convertFmt === 'markdown' ? 'md' : 'txt'
+                  }`
+                )
+              );
+            }}
           />
         </ToolCard>
 
@@ -590,7 +639,17 @@ export default function ToolsPage() {
                   }
                 );
 
-                if (!res.ok) throw new Error('Conversion failed');
+                if (!res.ok) {
+                  const contentType = res.headers.get('content-type') || '';
+                  if (contentType.includes('application/json')) {
+                    const err = await res.json();
+                    throw new Error(err.error || err.detail || 'Conversion failed');
+                  } else {
+                    const text = await res.text();
+                    const match = text.match(/<title>(.*?)<\/title>/i);
+                    throw new Error(match ? match[1] : `Conversion failed (${res.status})`);
+                  }
+                }
 
                 const blob = await res.blob();
                 const link = document.createElement('a');
@@ -652,7 +711,17 @@ export default function ToolsPage() {
                   }
                 );
 
-                if (!res.ok) throw new Error('Conversion failed');
+                if (!res.ok) {
+                  const contentType = res.headers.get('content-type') || '';
+                  if (contentType.includes('application/json')) {
+                    const err = await res.json();
+                    throw new Error(err.error || err.detail || 'Conversion failed');
+                  } else {
+                    const text = await res.text();
+                    const match = text.match(/<title>(.*?)<\/title>/i);
+                    throw new Error(match ? match[1] : `Conversion failed (${res.status})`);
+                  }
+                }
 
                 const blob = await res.blob();
                 const link = document.createElement('a');
