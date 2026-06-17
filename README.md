@@ -167,7 +167,7 @@ If you prefer to run services locally outside of Docker (for debugging or faster
 
 ---
 
-## 🤝 Collaboration Workflow
+## ☞ Collaboration Workflow
 
 To maintain a clean and stable main codebase, please follow this team workflow:
 
