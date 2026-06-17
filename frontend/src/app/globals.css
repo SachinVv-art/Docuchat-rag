@@ -10,10 +10,10 @@
   --primary: #E5533C;
   --primary-hover: #CC3D28;
   --primary-light: rgba(229, 83, 60, 0.15);
-  --background: #0A0E1A;
-  --surface: #111827;
-  --surface-2: #1F2937;
-  --border: #374151;
+  --background: #030712;
+  --surface: #0b0f19;
+  --surface-2: #161c2a;
+  --border: rgba(255, 255, 255, 0.06);
   --text: #F9FAFB;
   --text-muted: #9CA3AF;
   --success: #10B981;
@@ -140,15 +140,17 @@ body {
 
 /* ─── Glass Effect ─── */
 .glass {
-  background: rgba(17, 24, 39, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(55, 65, 81, 0.5);
+  background: rgba(11, 15, 25, 0.6);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
 }
 
 .glass-hover:hover {
-  background: rgba(31, 41, 55, 0.8);
-  border-color: rgba(229, 83, 60, 0.3);
+  background: rgba(22, 28, 42, 0.7);
+  border-color: rgba(229, 83, 60, 0.25);
+  box-shadow: 0 4px 30px rgba(229, 83, 60, 0.05), inset 0 0 12px rgba(255, 255, 255, 0.02);
 }
 
 /* ─── Text Gradient ─── */
@@ -194,4 +196,9 @@ body {
 
 .glow-primary-sm {
   box-shadow: 0 0 15px rgba(229, 83, 60, 0.2);
+}
+
+/* ─── Aurora Background Glows ─── */
+.bg-aurora-glow {
+  background: radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%), rgba(229, 83, 60, 0.12), rgba(99, 102, 241, 0.05) 35%, transparent 60%);
 }

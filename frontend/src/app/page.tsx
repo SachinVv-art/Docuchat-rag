@@ -7,7 +7,7 @@ import {
   ScanLine, Upload, Zap, Shield, Clock, ChevronRight,
   Star, ArrowRight, Check, Menu, X
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 const fadeInUp = {
   hidden: { opacity: 0, y: 30 },
@@ -17,6 +17,27 @@ const fadeInUp = {
 const stagger = {
   visible: { transition: { staggerChildren: 0.1 } },
 };
+
+const sampleQAs = [
+  {
+    q: "📊 What is the overall efficiency gain?",
+    a: "The study demonstrates a total efficiency gain of 42% when using the optimized RAG pipeline compared to baseline models.",
+    pages: [7],
+    pdfText: "RESULTS & ANALYSIS\n\nSection 3.2: Performance metrics indicate a 42% increase in throughput and processing speed. Under peak load, query latency dropped from 2.4s to 0.4s. The multi-threaded indexing structure allowed rapid document scanning and vector compilation, yielding a significant overall efficiency gain."
+  },
+  {
+    q: "💰 Did it reduce operating costs?",
+    a: "Yes, operating costs were reduced by 28% over a 6-month trial period due to automated cloud API resource scheduling.",
+    pages: [12],
+    pdfText: "FINANCIAL IMPLICATIONS\n\nFigure 4: Operating cost analysis shows a cumulative reduction of 28% after system implementation. By offloading processing tasks to scheduled Celery workers and optimizing embedding retrieval cache, active cloud API compute hours were decreased by 40%."
+  },
+  {
+    q: "🔍 What methodology was used?",
+    a: "The research team employed a double-blind controlled trial across three test environments using sentence embeddings and FAISS matching.",
+    pages: [5],
+    pdfText: "METHODOLOGY Overview\n\nWe structured a double-blind controlled trial across three distinct phases. Chunks of text were compiled using recursive character splitting (size=1000, overlap=200). Chunks were vectorized with sentence-transformers and matched against a local FAISS index database."
+  }
+];
 
 // ─── Navbar ───
 function Navbar() {
@@ -62,17 +83,47 @@ function Navbar() {
 
 // ─── Hero ───
 function Hero() {
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [typedAnswer, setTypedAnswer] = useState("");
+  const [isTyping, setIsTyping] = useState(false);
+
+  const startDemo = (idx: number) => {
+    if (isTyping) return;
+    setSelectedIdx(idx);
+    setTypedAnswer("");
+    setIsTyping(true);
+  };
+
+  useEffect(() => {
+    if (selectedIdx === null) return;
+    const answer = sampleQAs[selectedIdx].a;
+    let i = 0;
+    const interval = setInterval(() => {
+      if (i < answer.length) {
+        setTypedAnswer(prev => prev + answer[i]);
+        i++;
+      } else {
+        setIsTyping(false);
+        clearInterval(interval);
+      }
+    }, 15);
+    return () => clearInterval(interval);
+  }, [selectedIdx]);
+
+  const activeQA = selectedIdx !== null ? sampleQAs[selectedIdx] : null;
+
   return (
-    <section className="relative min-h-screen flex items-center justify-center pt-20 overflow-hidden">
-      <div className="absolute inset-0 bg-grid opacity-20" />
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/10 rounded-full blur-[128px]" />
-      <div className="absolute bottom-1/4 right-1/4 w-64 h-64 bg-blue-500/10 rounded-full blur-[96px]" />
+    <section className="relative min-h-screen flex items-center justify-center pt-24 pb-16 overflow-hidden">
+      {/* Aurora Ambient Glow */}
+      <div className="absolute inset-0 bg-grid opacity-15" />
+      <div className="absolute top-1/4 left-1/4 w-[500px] h-[500px] bg-primary/10 rounded-full blur-[140px] animate-float" />
+      <div className="absolute bottom-1/4 right-1/4 w-[400px] h-[400px] bg-indigo-500/10 rounded-full blur-[120px] animate-float" style={{ animationDelay: '1.5s' }} />
       <motion.div
         className="relative z-10 max-w-5xl mx-auto px-6 text-center"
         initial="hidden" animate="visible" variants={stagger}
       >
-        <motion.div variants={fadeInUp} className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-8">
-          <Zap className="w-4 h-4 text-primary" />
+        <motion.div variants={fadeInUp} className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-8 animate-float">
+          <Zap className="w-4 h-4 text-primary animate-pulse" />
           <span className="text-sm text-text-muted">Powered by AI — 100% Free</span>
         </motion.div>
         <motion.h1 variants={fadeInUp} className="text-5xl md:text-7xl font-extrabold leading-tight mb-6">
@@ -97,28 +148,93 @@ function Hero() {
             See How It Works
           </a>
         </motion.div>
+
+        {/* Interactive RAG Playground */}
         <motion.div variants={fadeInUp} className="mt-16 relative">
           <div className="glass rounded-2xl p-2 glow-primary">
-            <div className="bg-surface rounded-xl overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
+            <div className="bg-surface rounded-xl overflow-hidden shadow-2xl">
+              <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-surface-2">
                 <div className="w-3 h-3 rounded-full bg-error" />
                 <div className="w-3 h-3 rounded-full bg-warning" />
                 <div className="w-3 h-3 rounded-full bg-success" />
-                <span className="ml-4 text-xs text-text-muted">DocuChat AI — research-paper.pdf</span>
+                <span className="ml-4 text-xs font-semibold text-text-muted">DocuChat AI — Demo_Research_Paper.pdf</span>
               </div>
-              <div className="grid md:grid-cols-2 divide-x divide-border min-h-[300px]">
-                <div className="p-6 flex flex-col justify-center items-center text-text-muted">
-                  <FileText className="w-16 h-16 mb-4 opacity-30" />
-                  <p className="text-sm">PDF Viewer</p>
-                </div>
-                <div className="p-6 flex flex-col">
-                  <div className="flex-1 space-y-4">
-                    <div className="flex justify-end"><div className="bg-primary/20 text-white px-4 py-2 rounded-xl rounded-br-sm text-sm max-w-[80%]">What are the key findings of this paper?</div></div>
-                    <div className="flex justify-start"><div className="bg-surface-2 text-white px-4 py-2 rounded-xl rounded-bl-sm text-sm max-w-[80%]">The study found three key results: increased efficiency by 42% (Page 7), reduced costs by 28% (Page 12)... <span className="text-primary text-xs">(Pages 7, 12, 15)</span></div></div>
+              <div className="grid md:grid-cols-2 divide-x divide-border min-h-[350px]">
+                {/* Left Pane: Simulated PDF Viewer */}
+                <div className="p-6 flex flex-col justify-start text-left bg-surface/50 relative overflow-y-auto max-h-[350px]">
+                  <div className="flex items-center justify-between mb-4 pb-2 border-b border-border">
+                    <span className="text-[11px] font-bold text-primary tracking-wider uppercase">PDF DOCUMENT VIEWER</span>
+                    <span className="text-xs bg-surface-2 px-2 py-0.5 rounded text-text-muted font-medium border border-border">
+                      Page {activeQA ? activeQA.pages[0] : 1} of 15
+                    </span>
                   </div>
-                  <div className="mt-4 flex gap-2">
-                    <div className="flex-1 bg-surface-2 rounded-lg px-4 py-2 text-sm text-text-muted">Ask about your document...</div>
-                    <div className="bg-primary rounded-lg px-4 py-2"><ArrowRight className="w-4 h-4 text-white" /></div>
+                  <div className="text-xs text-text-muted leading-relaxed font-mono whitespace-pre-wrap">
+                    {activeQA ? (
+                      <div>
+                        {activeQA.pdfText.split('\n\n')[0]}
+                        <div className="my-3 p-2.5 bg-primary/10 border border-primary/20 rounded text-text font-sans relative">
+                          <div className="absolute top-0 right-0 transform translate-x-1 -translate-y-2.5 bg-primary text-white text-[9px] font-bold px-1.5 py-0.25 rounded-full shadow-md animate-pulse">
+                            RETRIEVED CHUNK
+                          </div>
+                          {activeQA.pdfText.split('\n\n')[1]}
+                        </div>
+                      </div>
+                    ) : (
+                      "ABSTRACT\n\nThis paper introduces DocuChat AI, a fully free and open RAG-based AI PDF assistant. Designed for high-throughput text mining and zero-hallucination semantic grounding, the system couples sentence embedding matching with local FAISS indexing.\n\nClick any of the sample queries on the right to simulate the Retrieval-Augmented Generation (RAG) extraction pipeline and watch the PDF reader jump to the matching page chunk!"
+                    )}
+                  </div>
+                </div>
+
+                {/* Right Pane: Simulated Chat */}
+                <div className="p-6 flex flex-col justify-between bg-surface/30">
+                  <div className="flex-1 space-y-4 overflow-y-auto max-h-[200px] pr-2">
+                    {activeQA ? (
+                      <>
+                        <div className="flex justify-end">
+                          <div className="bg-primary text-white px-4 py-2.5 rounded-2xl rounded-tr-sm text-xs max-w-[85%] font-medium shadow-md">
+                            {activeQA.q}
+                          </div>
+                        </div>
+                        <div className="flex justify-start">
+                          <div className="bg-surface-2 border border-border text-text px-4 py-2.5 rounded-2xl rounded-tl-sm text-xs max-w-[85%] text-left shadow-md leading-relaxed">
+                            {typedAnswer}
+                            {!isTyping && (
+                              <span className="inline-flex items-center ml-2 bg-primary/25 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full border border-primary/30">
+                                Page {activeQA.pages[0]}
+                              </span>
+                            )}
+                            {isTyping && <span className="streaming-cursor"></span>}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="h-full flex flex-col items-center justify-center text-center opacity-70">
+                        <MessageSquare className="w-10 h-10 mb-2 text-primary/80 animate-float" />
+                        <p className="text-xs text-text font-medium">Ready for RAG Q&A demo</p>
+                        <p className="text-[10px] text-text-muted max-w-[200px] mt-1">Select a sample question below to start the retrieval process.</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Interactive Questions Buttons */}
+                  <div className="mt-4 pt-4 border-t border-border">
+                    <p className="text-[10px] text-left text-text-muted mb-2 font-bold uppercase tracking-wider">Try Sample Questions:</p>
+                    <div className="flex flex-col gap-1.5">
+                      {sampleQAs.map((qa, index) => (
+                        <button
+                          key={index}
+                          onClick={() => startDemo(index)}
+                          disabled={isTyping}
+                          className={`text-left text-[11px] px-3 py-2 rounded-lg border transition-all ${
+                            selectedIdx === index
+                              ? 'bg-primary/10 border-primary text-white font-medium shadow-sm'
+                              : 'bg-surface-2 border-border text-text-muted hover:border-text-muted hover:text-white'
+                          } disabled:opacity-50`}
+                        >
+                          {qa.q}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
