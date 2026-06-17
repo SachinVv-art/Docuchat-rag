@@ -115,6 +115,9 @@ export const chatAPI = {
   deleteSession: (id: string) =>
     api.delete(`/chat/sessions/${id}/`),
 
+  createMultiDocSession: (documentIds: string[], title?: string) =>
+    api.post('/chat/sessions/', { document_ids: documentIds, title: title || `Chat with ${documentIds.length} documents` }),
+
   // SSE streaming handled separately
   streamUrl: (documentId: string) =>
     `${API_URL}/api/chat/${documentId}/stream/`,

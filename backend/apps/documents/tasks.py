@@ -41,6 +41,26 @@ def process_document(self, document_id: str):
         document.save(update_fields=['page_count', 'processing_progress'])
         logger.info(f'Extracted {len(pages)} pages')
 
+        # ─── Step 1.5: Detect language ───
+        try:
+            from services.ai.groq_client import groq_chat_complete
+            # Take first 500 chars from page 1 for language detection
+            sample_text = (pages[0] if pages else '')[:500]
+            if sample_text.strip():
+                detect_messages = [
+                    {'role': 'system', 'content': 'You are a language detector. Given a text sample, respond with ONLY the language name in English (e.g. "English", "Spanish", "French", "Hindi", "Chinese"). No explanation.'},
+                    {'role': 'user', 'content': f'Detect the language:\n\n{sample_text}'},
+                ]
+                detected = groq_chat_complete(detect_messages, model='llama-3.1-8b-instant').strip()
+                # Clean up the response
+                detected = detected.strip('"\'., ')
+                if detected and len(detected) < 50:
+                    document.language = detected
+                    document.save(update_fields=['language'])
+                    logger.info(f'Detected document language: {detected}')
+        except Exception as lang_exc:
+            logger.warning(f'Language detection failed, defaulting to English: {lang_exc}')
+
         # ─── Step 2: Chunk text (40%) ───
         from services.pdf.chunker import chunk_pages
         chunks = chunk_pages(

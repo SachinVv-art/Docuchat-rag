@@ -2,6 +2,7 @@
 DocuChat AI — RAG Engine
 Core retrieve-and-generate pipeline.
 Enforces: RULE-003 (answer grounding), RULE-004 (source citations)
+Supports: Multi-document sessions, multi-language queries
 """
 import logging
 
@@ -12,7 +13,7 @@ from .groq_client import groq_chat_stream, groq_chat_complete
 
 logger = logging.getLogger(__name__)
 
-# System prompt enforcing RULE-003
+# System prompt enforcing RULE-003 (language-aware version)
 RAG_SYSTEM_PROMPT = """You are DocuChat AI, an advanced document assistant. You MUST follow these rules strictly:
 
 1. ONLY answer based on the provided document context. Do not make assumptions or extrapolate beyond it.
@@ -20,7 +21,11 @@ RAG_SYSTEM_PROMPT = """You are DocuChat AI, an advanced document assistant. You 
 3. NEVER use your general knowledge, external information, or assumptions to answer questions.
 4. Always cite the source page numbers in your response using the format: (Page X) or (Pages X, Y) when referencing information.
 5. Provide detailed, well-reasoned, comprehensive, and highly structured answers.
-6. Use rich Markdown formatting: write headings (e.g. ##, ###), bold text, bullet points, and tables where appropriate to make your response extremely clear, professional, and visually engaging."""
+6. Use rich Markdown formatting: write headings (e.g. ##, ###), bold text, bullet points, and tables where appropriate to make your response extremely clear, professional, and visually engaging.
+7. When citing multi-document sources, use the format: [Document Title, Page X]."""
+
+RAG_SYSTEM_PROMPT_MULTILINGUAL = """
+8. IMPORTANT: Respond in the SAME LANGUAGE as the user's question. If the user asks in Spanish, reply in Spanish. If they ask in English, reply in English. Always maintain the citation format regardless of language."""
 
 NOT_FOUND_RESPONSE = "I couldn't find that information in this document."
 
@@ -88,6 +93,58 @@ def _is_followup_query(query: str) -> bool:
     return any(phrase in query_lower for phrase in followup_phrases)
 
 
+def _detect_and_translate_query(query: str) -> tuple[str, str]:
+    """Detect query language and translate to English if needed.
+
+    Returns:
+        (search_query_in_english, detected_language)
+    """
+    # Quick heuristic: if it's all ASCII, it's likely English
+    try:
+        query.encode('ascii')
+        is_ascii = True
+    except UnicodeEncodeError:
+        is_ascii = False
+
+    if is_ascii:
+        # Likely English, skip translation
+        return query, 'English'
+
+    try:
+        messages = [
+            {
+                'role': 'system',
+                'content': (
+                    'You are a translation assistant. Given a user query, do two things:\n'
+                    '1. Detect the language of the query.\n'
+                    '2. Translate the query to English.\n'
+                    'Respond in EXACTLY this format (no extra text):\n'
+                    'LANGUAGE: <detected language>\n'
+                    'ENGLISH: <english translation>'
+                )
+            },
+            {'role': 'user', 'content': query}
+        ]
+        result = groq_chat_complete(messages, model='llama-3.1-8b-instant').strip()
+
+        detected_lang = 'English'
+        english_query = query
+
+        for line in result.split('\n'):
+            line = line.strip()
+            if line.upper().startswith('LANGUAGE:'):
+                detected_lang = line.split(':', 1)[1].strip()
+            elif line.upper().startswith('ENGLISH:'):
+                english_query = line.split(':', 1)[1].strip()
+
+        logger.info(f'Query language detected: {detected_lang}, translated: "{english_query}"')
+        return english_query, detected_lang
+
+    except Exception as exc:
+        logger.warning(f'Language detection/translation failed: {exc}')
+        return query, 'English'
+
+
 def _rewrite_query(query: str, session=None) -> str:
     """Rewrite conversational user query into a standalone query utilizing conversation history.
 
@@ -143,7 +200,7 @@ def _rewrite_query(query: str, session=None) -> str:
 
 
 def _build_context(document_id: str, query: str, session=None) -> tuple[str, list[int], list[int]]:
-    """Retrieve relevant chunks and build context string.
+    """Retrieve relevant chunks and build context string for a SINGLE document.
 
     Returns:
         (context_text, chunk_ids, page_numbers)
@@ -221,9 +278,81 @@ def _build_context(document_id: str, query: str, session=None) -> tuple[str, lis
     return context, chunk_ids, page_numbers
 
 
-def _build_messages(query: str, context: str, session=None) -> list[dict]:
+def _build_multi_doc_context(document_ids: list[str], query: str, session=None) -> tuple[str, list[int], list[int], dict]:
+    """Retrieve relevant chunks across MULTIPLE documents.
+
+    Returns:
+        (context_text, chunk_ids, page_numbers, doc_title_map)
+        doc_title_map: {document_id: document_title} for citation formatting
+    """
+    from apps.documents.models import Document, DocumentChunk
+
+    # Translate query to English for FAISS search if needed
+    search_query = _rewrite_query(query, session)
+
+    all_results = []
+    doc_title_map = {}
+
+    # Search each document's FAISS index and aggregate results
+    for doc_id in document_ids:
+        try:
+            doc = Document.objects.get(pk=doc_id)
+            doc_title_map[str(doc.id)] = doc.title
+        except Document.DoesNotExist:
+            continue
+
+        results = search_faiss_index(str(doc_id), search_query)
+        for r in results:
+            r['document_id'] = str(doc_id)
+            all_results.append(r)
+
+    if not all_results:
+        return '', [], [], doc_title_map
+
+    # Sort by score descending and take top K
+    top_k = settings.DOCUCHAT['FAISS_TOP_K']
+    all_results.sort(key=lambda x: x['score'], reverse=True)
+    top_results = all_results[:top_k]
+
+    # RULE-003: Check minimum score threshold
+    max_score = top_results[0]['score']
+    if max_score < 0.3:
+        logger.info(f"Multi-doc FAISS search max score {max_score} below 0.3. Rejecting.")
+        return '', [], [], doc_title_map
+
+    # Fetch chunks grouped by document
+    context_parts = []
+    chunk_ids = []
+    page_numbers = []
+
+    for result in top_results:
+        doc_id = result['document_id']
+        faiss_id = result['faiss_vector_id']
+        doc_title = doc_title_map.get(doc_id, 'Unknown')
+
+        chunk = DocumentChunk.objects.filter(
+            document_id=doc_id,
+            faiss_vector_id=faiss_id,
+        ).first()
+
+        if chunk:
+            context_parts.append(f'[{doc_title}, Page {chunk.page_number}]\n{chunk.content}')
+            chunk_ids.append(chunk.faiss_vector_id)
+            page_numbers.append(chunk.page_number)
+
+    context = '\n\n---\n\n'.join(context_parts)
+    page_numbers = sorted(set(page_numbers))
+
+    return context, chunk_ids, page_numbers, doc_title_map
+
+
+def _build_messages(query: str, context: str, session=None, user_language: str = 'English') -> list[dict]:
     """Build the message list for the LLM."""
-    messages = [{'role': 'system', 'content': RAG_SYSTEM_PROMPT}]
+    system_prompt = RAG_SYSTEM_PROMPT
+    if user_language and user_language.lower() != 'english':
+        system_prompt += RAG_SYSTEM_PROMPT_MULTILINGUAL
+
+    messages = [{'role': 'system', 'content': system_prompt}]
 
     # Include chat history for context continuity
     if session:
@@ -245,15 +374,18 @@ QUESTION: {query}"""
 
 
 def rag_generate_stream(document_id: str, query: str, session=None):
-    """RAG pipeline with streaming output.
+    """RAG pipeline with streaming output (single document).
 
     Yields events:
         {'type': 'sources', 'chunk_ids': [...], 'pages': [...]}
         {'type': 'token', 'content': '...'}
         {'type': 'error', 'content': '...'}
     """
-    # Retrieve context
-    context, chunk_ids, page_numbers = _build_context(document_id, query, session)
+    # Detect language and translate if needed
+    english_query, user_language = _detect_and_translate_query(query)
+
+    # Retrieve context using English query for optimal FAISS search
+    context, chunk_ids, page_numbers = _build_context(document_id, english_query, session)
 
     # RULE-003: No relevant chunks found
     if not context:
@@ -264,14 +396,50 @@ def rag_generate_stream(document_id: str, query: str, session=None):
     # Emit sources first (RULE-004)
     yield {'type': 'sources', 'chunk_ids': chunk_ids, 'pages': page_numbers}
 
-    # Build messages and stream response
-    messages = _build_messages(query, context, session)
+    # Build messages and stream response (use original query to preserve language)
+    messages = _build_messages(query, context, session, user_language)
 
     try:
         for token in groq_chat_stream(messages):
             yield {'type': 'token', 'content': token}
     except Exception as exc:
         logger.error(f'RAG stream error: {exc}')
+        yield {'type': 'error', 'content': str(exc)}
+
+
+def rag_generate_stream_multi(document_ids: list[str], query: str, session=None):
+    """RAG pipeline with streaming output for MULTIPLE documents.
+
+    Yields events:
+        {'type': 'sources', 'chunk_ids': [...], 'pages': [...], 'documents': {...}}
+        {'type': 'token', 'content': '...'}
+        {'type': 'error', 'content': '...'}
+    """
+    # Detect language and translate if needed
+    english_query, user_language = _detect_and_translate_query(query)
+
+    # Retrieve context across all documents
+    context, chunk_ids, page_numbers, doc_title_map = _build_multi_doc_context(
+        document_ids, english_query, session
+    )
+
+    # RULE-003: No relevant chunks found
+    if not context:
+        yield {'type': 'sources', 'chunk_ids': [], 'pages': [], 'documents': {}}
+        yield {'type': 'token', 'content': NOT_FOUND_RESPONSE}
+        return
+
+    # Emit sources first (RULE-004)
+    yield {'type': 'sources', 'chunk_ids': chunk_ids, 'pages': page_numbers, 'documents': doc_title_map}
+
+    # Build messages and stream response
+    messages = _build_messages(query, context, session, user_language)
+
+    try:
+        for token in groq_chat_stream(messages):
+            yield {'type': 'token', 'content': token}
+    except Exception as exc:
+        logger.error(f'Multi-doc RAG stream error: {exc}')
         yield {'type': 'error', 'content': str(exc)}
 
 
@@ -337,4 +505,3 @@ def summarize_document(document_id: str) -> str:
     ]
 
     return groq_chat_complete(messages)
-

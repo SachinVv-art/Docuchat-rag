@@ -17,6 +17,13 @@ class ChatSession(models.Model):
         'documents.Document',
         on_delete=models.CASCADE,
         related_name='chat_sessions',
+        null=True,
+        blank=True,
+    )
+    documents = models.ManyToManyField(
+        'documents.Document',
+        related_name='chat_sessions_multi',
+        blank=True,
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
