@@ -1,0 +1,126 @@
+version: '3.9'
+
+services:
+  # ─── PostgreSQL Database ───
+  postgres:
+    image: postgres:16-alpine
+    container_name: docuchat-db
+    environment:
+      POSTGRES_DB: docuchat
+      POSTGRES_USER: docuchat_user
+      POSTGRES_PASSWORD: docuchat_secret_2026
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docuchat_user -d docuchat"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ─── Redis (for Celery task queue) ───
+  redis:
+    image: redis:7-alpine
+    container_name: docuchat-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ─── Django Backend ───
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: docuchat-backend
+    command: >
+      sh -c "python manage.py makemigrations accounts documents chat pdf_tools &&
+             python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - ./backend:/app
+      - media_data:/app/media
+    ports:
+      - "8000:8000"
+    environment:
+      - DEBUG=True
+      - DATABASE_URL=postgres://docuchat_user:docuchat_secret_2026@postgres:5432/docuchat
+      - REDIS_URL=redis://redis:6379/0
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - SECRET_KEY=django-insecure-docuchat-dev-key-change-in-production-2026
+      - ALLOWED_HOSTS=*
+      - CORS_ALLOWED_ORIGINS=http://localhost:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─── Celery Worker ───
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: docuchat-celery
+    command: celery -A config worker -l info --pool=solo
+    volumes:
+      - ./backend:/app
+      - media_data:/app/media
+    environment:
+      - DEBUG=True
+      - DATABASE_URL=postgres://docuchat_user:docuchat_secret_2026@postgres:5432/docuchat
+      - REDIS_URL=redis://redis:6379/0
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - SECRET_KEY=django-insecure-docuchat-dev-key-change-in-production-2026
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─── Celery Beat (scheduled tasks: watchdog + cleanup) ───
+  celery_beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: docuchat-beat
+    command: celery -A config beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    volumes:
+      - ./backend:/app
+    environment:
+      - DEBUG=True
+      - DATABASE_URL=postgres://docuchat_user:docuchat_secret_2026@postgres:5432/docuchat
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=django-insecure-docuchat-dev-key-change-in-production-2026
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─── Next.js Frontend ───
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: docuchat-frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    profiles:
+      - frontend  # Only start when frontend is ready
+
+volumes:
+  postgres_data:
+  media_data:

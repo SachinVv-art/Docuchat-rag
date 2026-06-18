@@ -1,0 +1,43 @@
+# Secrets
+.env
+
+# Python / Django
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+var/
+db.sqlite3
+backend_logs.txt
+
+# Media Uploads & FAISS Indexes (Dynamic Files)
+backend/media/uploads/
+backend/media/faiss_indices/
+media/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+build/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# IDEs and editors
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
