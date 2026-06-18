@@ -357,7 +357,8 @@ def _build_messages(query: str, context: str, session=None, user_language: str =
     # Include chat history for context continuity
     if session:
         from apps.chat.models import Message
-        history = Message.objects.filter(session=session).order_by('created_at')[:10]
+        history = Message.objects.filter(session=session).order_by('-created_at')[:10]
+        history = list(reversed(history))
         for msg in history:
             messages.append({'role': msg.role, 'content': msg.content})
 
