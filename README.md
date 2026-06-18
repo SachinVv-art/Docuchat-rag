@@ -2,7 +2,6 @@
 
 DocuChat AI is a fully free, premium RAG-based AI PDF assistant designed for students and professionals. Users can upload PDFs, perform document operations (merge, split, compress, OCR), and chat with their documents through a high-performance Retrieval-Augmented Generation (RAG) pipeline powered by Groq and FAISS.
 
-This project is a clone of **pdfassistant.ai**.
 
 ---
 
